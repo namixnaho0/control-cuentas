@@ -12,11 +12,13 @@ export const platform = z.object({
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/), icono: text(32).default("tv"),
   stock_minimo: z.number().int().min(0).max(1_000_000).default(5),
   orden: z.number().int().min(0).max(1_000_000).default(0), activa: z.boolean().default(true),
+  perfiles_por_cuenta: z.number().int().min(1).max(100).optional(),
 });
 export const delivery = z.object({
-  plataforma_id: id, cantidad: z.number().int().positive().max(2147483647),
+  plataforma_id: id, cantidad: z.number().int().positive().max(2147483647), modalidad: z.enum(["COMPLETA", "PERFIL"]).default("COMPLETA"),
   cliente: z.string().trim().max(150).optional(), idempotency_key: id, observaciones: note,
 });
+export const rankingPeriod = z.enum(["hoy", "semana", "mes"]).default("semana");
 export const user = z.object({
   nombre: text(100), email, rol: z.enum(["ADMIN", "OPERADOR"]), activo: z.boolean().default(true),
   puede_revelar: z.boolean().default(false),

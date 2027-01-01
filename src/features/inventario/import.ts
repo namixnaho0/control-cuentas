@@ -13,9 +13,10 @@ export function parseText(text: string, csv = false) {
   });
 }
 
+type PreviewRow = { index: number; correo: string; estado: "Inválida" | "Duplicada" | "Válida" };
 export function previewRows(input: unknown[][], existing: string[] = []) {
   const seen = new Set(existing);
-  return input.flatMap((row, index) => {
+  return input.flatMap<PreviewRow>((row, index) => {
     const correo = String(row[0] ?? "").trim().toLowerCase();
     if (index === 0 && /^(correo|email|e-mail)$/.test(correo)) return [];
     const result = account.safeParse({ correo, contrasena: row[1] });

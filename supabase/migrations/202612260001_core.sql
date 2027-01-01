@@ -57,6 +57,7 @@ create table public.limites (
 );
 create index cuentas_fifo on public.cuentas(plataforma_id,fecha_ingreso,id) where estado = 'DISPONIBLE';
 create index cuentas_stock on public.cuentas(plataforma_id,estado);
+create index cuentas_listado on public.cuentas(plataforma_id,fecha_ingreso desc,id);
 create index entregas_fecha on public.entregas(fecha_entrega desc);
 create index movimientos_fecha on public.movimientos(created_at desc);
 create index movimientos_plataforma_fecha on public.movimientos(plataforma_id,created_at desc);
@@ -147,7 +148,7 @@ create function public.escribir_cuentas(p_usuario uuid,p_accion text,p_datos jso
 returns jsonb language plpgsql set search_path = '' as $$
 declare resultado jsonb; afectadas integer;
 begin
- perform public.actor(p_usuario,p_accion in ('ARCHIVADO','ELIMINACION'));
+ perform public.actor(p_usuario,p_accion in ('EDICION','ARCHIVADO','ELIMINACION'));
  perform set_config('app.actor',p_usuario::text,true);
  perform set_config('app.accion',p_accion,true);
  if p_accion = 'ALTA' then
@@ -268,9 +269,9 @@ begin
  where c.id=any(ids) order by c.fecha_ingreso,c.id;
 end $$;
 
-create function public.stock() returns table(id uuid,nombre text,slug text,color text,stock_minimo integer,disponibles bigint,vendidas bigint,reportadas bigint,total bigint)
+create function public.stock() returns table(id uuid,nombre text,slug text,color text,icono text,stock_minimo integer,disponibles bigint,vendidas bigint,reportadas bigint,total bigint)
 language sql stable set search_path = '' as $$
- select p.id,p.nombre,p.slug,p.color,p.stock_minimo,
+ select p.id,p.nombre,p.slug,p.color,p.icono,p.stock_minimo,
  count(c.id) filter(where c.estado='DISPONIBLE'),count(c.id) filter(where c.estado='VENDIDA'),
  count(c.id) filter(where c.estado in ('REPORTADA','EN_REVISION')),count(c.id)
  from public.plataformas p left join public.cuentas c on c.plataforma_id=p.id
@@ -294,5 +295,30 @@ create function public.indicadores() returns jsonb language sql stable set searc
  select jsonb_agg(jsonb_build_object('dia',dias.dia,'cantidad',coalesce(serie.cantidad,0)) order by dias.dia)
  from dias left join serie using(dia))) from cuentas cross join stock;
 $$;
-revoke execute on all functions in schema public from public,anon,authenticated;
-grant execute on all functions in schema public to service_role;
+create function public.actualizar_usuario(p_actor uuid,p_id uuid,p_datos jsonb)
+returns public.profiles language plpgsql set search_path = '' as $$
+declare perfil public.profiles;
+begin
+ perform pg_advisory_xact_lock(922516013);
+ perform public.actor(p_actor,true);
+ if p_actor = p_id then raise exception 'Edita tus datos personales desde Perfil'; end if;
+ update public.profiles set
+ nombre=coalesce(p_datos->>'nombre',nombre),
+ rol=coalesce((p_datos->>'rol')::public.rol,rol),
+ activo=coalesce((p_datos->>'activo')::boolean,activo),
+ puede_revelar=coalesce((p_datos->>'puede_revelar')::boolean,puede_revelar)
+ where id=p_id returning * into perfil;
+ if not found then raise exception 'Usuario no encontrado' using errcode='P0002'; end if;
+ return perfil;
+end $$;
+revoke execute on function public.actor(uuid,boolean,boolean),public.limitar(uuid,text,integer),
+ public.escribir_cuentas(uuid,text,jsonb),public.entregar(uuid,uuid,integer,text,uuid,text),
+ public.gestionar_reporte(uuid,text,uuid,text,text),public.leer_credenciales(uuid,text,uuid),
+ public.stock(),public.indicadores(),public.actualizar_usuario(uuid,uuid,jsonb) from public,anon,authenticated;
+grant execute on function public.actor(uuid,boolean,boolean),public.limitar(uuid,text,integer),
+ public.escribir_cuentas(uuid,text,jsonb),public.entregar(uuid,uuid,integer,text,uuid,text),
+ public.gestionar_reporte(uuid,text,uuid,text,text),public.leer_credenciales(uuid,text,uuid),
+ public.stock(),public.indicadores(),public.actualizar_usuario(uuid,uuid,jsonb) to service_role;
+grant select,insert,update,delete on public.profiles,public.plataformas,public.cuentas,public.entregas,
+ public.entrega_detalles,public.reportes,public.movimientos,public.configuracion,public.stock_eventos,public.limites to service_role;
+grant usage,select on sequence public.entregas_folio_seq to service_role;
