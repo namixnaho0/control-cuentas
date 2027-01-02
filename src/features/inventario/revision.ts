@@ -30,6 +30,8 @@ export type LoadPreview = {
   anterior: PreviousAccount | null;
 };
 export type ReviewItem = {
+  cargado_at: string;
+  panel: string | null;
   id: string; correo: string; plataforma_id: string; proveedor: string | null; fecha_vencimiento: string;
   estado: "PENDIENTE" | "APROBADA" | "REPORTADA"; atrasada: boolean; renovacion: boolean; lote_id: string | null;
 };
@@ -41,5 +43,6 @@ export type AssignedLot = {
   id: string; revisor_id: string; cantidad: number; asignado_at: string; cerrado_at: string | null;
   revisor: { nombre: string }; plataforma: { id: string; nombre: string; slug: string; color: string; icono: string };
   pendientes: number;
+  procesadas: number;
 };
 export const canLoad = (row: LoadPreview) => row.estado === "Válida" || row.estado === "Renovación";

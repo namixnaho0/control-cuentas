@@ -68,7 +68,7 @@ export function Administration({ kind, actor }: { kind: "plataformas" | "usuario
 
 const actions = ["ALTA", "EDICION", "ENTREGA", "REPORTAR", "REVISION", "RESOLVER", "REEMPLAZAR", "ARCHIVADO", "ELIMINACION", "REVELACION",
   "CARGA_REVISION", "RENOVACION", "RETIRO_RENOVACION", "ASIGNAR_REVISION", "LIBERAR_REVISION", "REVISION_ATRASADA",
-  "APROBAR_REVISION", "REPORTAR_REVISION", "REVELAR_REVISION", "VENTA_A_COMPLETA", "VENTA_A_PERFIL", "VENTA_CANCELADA"];
+  "APROBAR_REVISION", "REPORTAR_REVISION", "REVELAR_REVISION", "EDITAR_RESULTADO_REVISION", "EDITAR_CONTRASENA_REVISION", "VENTA_A_COMPLETA", "VENTA_A_PERFIL", "VENTA_CANCELADA"];
 export function History({ admin }: { admin: boolean }) {
   const [page, setPage] = useState(1);
   const [filters, setFilters] = useState<Record<string, string>>({});

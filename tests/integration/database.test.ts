@@ -28,6 +28,10 @@ beforeAll(async () => {
   await db.exec(readFileSync("supabase/migrations/202612280001_revision.sql", "utf8"));
   await db.exec(readFileSync("supabase/migrations/202612280002_perfiles_entregas.sql", "utf8"));
   await db.exec(readFileSync("supabase/migrations/202612280003_lotes_e_identidad.sql", "utf8"));
+  await db.exec(readFileSync("supabase/migrations/202701020005_editar_resultado_revision.sql", "utf8"));
+  await db.exec(readFileSync("supabase/migrations/202701020006_credenciales_mis_tareas.sql", "utf8"));
+  await db.exec(readFileSync("supabase/migrations/202701020007_credenciales_resultados_revision.sql", "utf8"));
+  await db.exec(readFileSync("supabase/migrations/202701020008_credenciales_resultados_anteriores.sql", "utf8"));
   await db.exec(readFileSync("supabase/seed.sql", "utf8"));
   for (const [id, role] of [[admin, "ADMIN"], [operator, "OPERADOR"]]) {
     await db.query("insert into auth.users values($1)", [id]);
@@ -36,6 +40,39 @@ beforeAll(async () => {
   platform = (await db.query<{ id: string }>("select id from public.plataformas where slug='netflix'")).rows[0].id;
 });
 afterAll(async () => { await db.close(); });
+
+async function checkReviewCorrections() {
+  const { id: target } = (await db.query<{ id: string }>("select id from public.plataformas where slug='iptv'")).rows[0];
+  const { ids: [cycle] } = (await db.query<{ ids: string[] }>("select public.cargar_revision($1,$2,1,$3) ids", [
+    admin, target, [{ correo: "corregir@example.com", contrasena_cifrada: "sealed" }],
+  ])).rows[0];
+  const { id: lot } = (await db.query<{ id: string }>("select public.asignar_revision($1,$2,$3,1) id", [admin, target, operator])).rows[0];
+  const finish = "select public.finalizar_revision($1,$2,$3,$4,$5,null)";
+  await db.query(finish, [operator, cycle, lot, "APROBADA", null]);
+  const edit = "select public.editar_resultado_revision($1,$2,$3,$4,$5,null,$6)";
+  const revealResult = "select * from public.revelar_resultados_revision($1,$2)";
+  expect((await db.query(revealResult, [operator, [cycle]])).rows).toEqual([{ id: cycle, contrasena_cifrada: "sealed" }]);
+  expect((await db.query(revealResult, [admin, [cycle]])).rows).toEqual([]);
+  await expect(db.query(edit, [admin, cycle, "APROBADA", "PENDIENTE", null, null])).rejects.toThrow(/no está asignada/);
+  await db.query(edit, [operator, cycle, "APROBADA", "REPORTADA", "NO ASIGNADA", null]);
+  expect((await db.query(revealResult, [operator, [cycle]])).rows).toEqual([{ id: cycle, contrasena_cifrada: "sealed" }]);
+  await db.query("update public.ciclos_revision set contrasena_resultado_cifrada=null where id=$1", [cycle]);
+  const register = "select public.registrar_contrasena_resultado_revision($1,$2,$3)";
+  await expect(db.query(register, [admin, cycle, "ajena"])).rejects.toThrow(/no está asignado/);
+  await db.query(register, [operator, cycle, "recuperada"]);
+  await expect(db.query(register, [operator, cycle, "sobrescribir"])).rejects.toThrow(/ya tiene contraseña/);
+  expect((await db.query(revealResult, [operator, [cycle]])).rows).toEqual([{ id: cycle, contrasena_cifrada: "recuperada" }]);
+  expect((await db.query("select estado from public.cuentas where correo='corregir@example.com'")).rows).toEqual([{ estado: "ARCHIVADA" }]);
+  await expect(db.query(edit, [operator, cycle, "REPORTADA", "PENDIENTE", null, null])).rejects.toThrow(/contraseña/);
+  await db.query(edit, [operator, cycle, "REPORTADA", "PENDIENTE", null, "sealed-new"]);
+  await db.query(finish, [operator, cycle, lot, "REPORTADA", "NO ASIGNADA"]);
+  await db.query(edit, [operator, cycle, "REPORTADA", "APROBADA", null, "sealed-good"]);
+  expect((await db.query(revealResult, [operator, [cycle]])).rows).toEqual([{ id: cycle, contrasena_cifrada: "sealed-good" }]);
+  expect((await db.query("select estado,contrasena_cifrada from public.cuentas where correo='corregir@example.com'")).rows)
+    .toEqual([{ estado: "DISPONIBLE", contrasena_cifrada: "sealed-good" }]);
+  expect((await db.query("select estado from public.reportes where ciclo_revision_id=$1", [cycle])).rows)
+    .toEqual([{ estado: "RESUELTO" }, { estado: "RESUELTO" }]);
+}
 
 it("aplica RLS y restringe funciones y revelación al rol autorizado", async () => {
   await db.exec("set role authenticated");
@@ -227,4 +264,23 @@ it("conserva la identidad y los perfiles entregados al sustituir dos veces el co
     { correo_anterior: "original@example.com", correo_nuevo: "segunda@example.com" },
     { correo_anterior: "segunda@example.com", correo_nuevo: "vigente@example.com" },
   ]);
+});
+
+it("corrige resultados de revisión sin borrar cuentas ni reportes previos", checkReviewCorrections);
+
+it("solo el revisor revela y guarda la contraseña que pasa al stock junto con el panel", async () => {
+  const { ids: [cycle] } = (await db.query<{ ids: string[] }>("select public.cargar_revision_con_panel($1,$2,1,$3) ids", [
+    admin, platform, [{ correo: "editar-clave@example.com", contrasena_cifrada: "original", panel: "Panel de prueba" }],
+  ])).rows[0];
+  const { id: lot } = (await db.query<{ id: string }>("select public.asignar_revision($1,$2,$3,1) id", [admin, platform, operator])).rows[0];
+  const reveal = "select * from public.revelar_pagina_revision($1,$2,$3)";
+  const edit = "select public.editar_contrasena_revision($1,$2,$3)";
+  expect((await db.query(reveal, [admin, lot, [cycle]])).rows).toEqual([]);
+  await expect(db.query(edit, [admin, cycle, "otra"])).rejects.toThrow(/no está asignada/);
+  await db.query(edit, [operator, cycle, "nueva"]);
+  const page = [cycle, ...Array.from({ length: 9 }, () => randomUUID())];
+  expect((await db.query(reveal, [operator, lot, page])).rows).toEqual([{ id: cycle, contrasena_cifrada: "nueva" }]);
+  await db.query("select public.finalizar_revision($1,$2,$3,'APROBADA',null,null)", [operator, cycle, lot]);
+  expect((await db.query("select contrasena_cifrada,panel from public.cuentas where correo='editar-clave@example.com'")).rows)
+    .toEqual([{ contrasena_cifrada: "nueva", panel: "Panel de prueba" }]);
 });

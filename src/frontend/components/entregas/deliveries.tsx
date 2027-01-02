@@ -11,23 +11,55 @@ import { Secrets } from "@/components/shared/secret";
 import { useApi } from "@/hooks/api";
 import { useAction } from "@/hooks/action";
 import { date } from "@/lib/utils/format";
-import type { Delivery, Page, Stock } from "@/types/data";
+import type { Delivery, DeliveryWithAccounts, Page, Stock } from "@/types/data";
+import styles from "./deliveries.module.css";
 
 function deliveryUnits(item: Delivery) {
   return `${item.cantidad} ${item.modalidad === "PERFIL" ? (item.cantidad === 1 ? "perfil" : "perfiles") : (item.cantidad === 1 ? "cuenta completa" : "cuentas completas")}`;
 }
 
+function deliveredAccounts(item: DeliveryWithAccounts) {
+  if (item.modalidad === "COMPLETA") return item.entrega_detalles.map(({ cuentas }) => ({
+    correo: cuentas?.correo, units: "Cuenta completa",
+  }));
+  const profiles = new Map<string | undefined, number[]>();
+  for (const detail of item.entrega_perfiles) {
+    const email = detail.cuentas?.correo;
+    const numbers = profiles.get(email) ?? [];
+    numbers.push(detail.numero);
+    profiles.set(email, numbers);
+  }
+  return Array.from(profiles, ([correo, numbers]) => ({
+    correo, units: `${numbers.length === 1 ? "Perfil" : "Perfiles"} ${numbers.sort((a, b) => a - b).join(", ")}`,
+  }));
+}
+
 export function Deliveries({ create, platform }: { create: boolean; platform?: string }) {
   const [open, setOpen] = useState(create);
   const [page, setPage] = useState(1);
-  const data = useApi<Page<Delivery>>(`entregas?page=${page}`);
+  const data = useApi<Page<DeliveryWithAccounts>>(`entregas?page=${page}`);
   return <>
     <Heading title="Entregas" description="Entrega cuentas completas o perfiles disponibles."><Button onClick={() => setOpen(true)}><Plus size={17} />Nueva entrega</Button></Heading>
     {data.error ? <Failure error={data.error} retry={() => void data.refetch()} /> : !data.data ? <Pending /> : <>
-      {data.data.items.length ? <div className="list">{data.data.items.map((item) => <Link className="list-row" key={item.id} href={`/entregas/${item.id}`}>
-        <div><strong>Entrega #{item.folio} · {item.plataformas.nombre}</strong><p>Entregó: {item.profiles.nombre}{item.cliente ? ` · Cliente: ${item.cliente}` : ""}</p></div>
-        <div><span>{deliveryUnits(item)}</span><p>{date(item.fecha_entrega)}</p></div>
-      </Link>)}</div> : <Empty text="Todavía no hay entregas registradas." />}
+      {data.data.items.length ? <div className={styles.scroll} tabIndex={0} role="region" aria-label="Historial de entregas">
+        <table className={styles.table}>
+          <thead><tr>
+            <th scope="col">Correo</th><th scope="col">Entregó</th><th scope="col">Fecha y hora</th>
+            <th scope="col">Dato</th><th scope="col">Folio</th>
+          </tr></thead>
+          <tbody>{data.data.items.flatMap((item) => {
+            const accounts = deliveredAccounts(item);
+            const rows = accounts.length ? accounts : [{ correo: undefined, units: deliveryUnits(item) }];
+            return rows.map(({ correo, units }, index) => <tr key={`${item.id}:${index}`}>
+              <td><strong>{correo ?? "Correo no disponible"}</strong></td>
+              <td>{item.profiles.nombre}{item.cliente && <small>Cliente: {item.cliente}</small>}</td>
+              <td><time dateTime={item.fecha_entrega}>{date(item.fecha_entrega)}</time></td>
+              <td>{units}<small>{item.plataformas.nombre}</small></td>
+              <td><Link className="text-link" href={`/entregas/${item.id}`} aria-label={`Ver entrega ${item.folio}`}>#{item.folio}</Link></td>
+            </tr>);
+          })}</tbody>
+        </table>
+      </div> : <Empty text="Todavía no hay entregas registradas." />}
       <Pagination {...data.data} change={setPage} />
     </>}
     <Modal title="Nueva entrega" open={open} onClose={() => setOpen(false)}>{open && <DeliveryForm platform={platform} />}</Modal>

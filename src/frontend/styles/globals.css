@@ -70,10 +70,11 @@ p, time { color: var(--muted); }
 .chart { width: 100%; height: 264px; margin-top: .75rem; }
 .actions { display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; }
 .badge { display: inline-block; width: fit-content; max-width: 100%; border-radius: 99px; padding: .24rem .55rem; font-size: .75rem; font-weight: 680; background: #e8edfa; color: #2b4789; overflow-wrap: anywhere; }
-.badge[data-state="DISPONIBLE"], .badge[data-state="Con stock"], .badge[data-state="RESUELTO"] { background: #def4eb; color: #14664f; }
+.badge[data-state="DISPONIBLE"], .badge[data-state="APROBADA"], .badge[data-state="Con stock"], .badge[data-state="RESUELTO"] { background: #def4eb; color: #14664f; }
 .badge[data-state="REPORTADA"], .badge[data-state="Sin stock"], .badge[data-state="ABIERTO"] { background: #fce5ea; color: #922446; }
-.badge[data-state="EN_REVISION"], .badge[data-state="Stock bajo"] { background: #fff0d7; color: #82510b; }
-.badge[data-state="ARCHIVADA"], .badge[data-state="REEMPLAZADA"] { background: #e9ecf3; color: #4e5a71; }
+.badge[data-state="EN_REVISION"] { background: #ffe15a; color: #3b2800; }
+.badge[data-state="PENDIENTE"], .badge[data-state="Stock bajo"] { background: #fff0d7; color: #82510b; }
+.badge[data-state="ARCHIVADA"], .badge[data-state="REEMPLAZADA"], .badge[data-state="CERRADO"] { background: #e9ecf3; color: #4e5a71; }
 .form-stack { display: grid; gap: .9rem; }
 label { display: grid; gap: .32rem; font-size: .88rem; font-weight: 650; min-width: 0; }
 input:not([type="checkbox"]), select, textarea {

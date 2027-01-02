@@ -6,10 +6,10 @@ import { database } from "@/server/supabase/client";
 import type { Profile } from "@/types/profile";
 import { credentials } from "@/server/crypto/credentials";
 import { parseText, previewRows } from "@/features/inventario/import";
-import { account, delivery, id, note, paging, platform, rankingPeriod, report, user } from "@/lib/validations/schemas";
+import { account, delivery, id, note, paging, password, platform, rankingPeriod, report, user } from "@/lib/validations/schemas";
 import { checked, columns, HttpError, limit } from "@/server/repositories/inventory";
 import { findPrevious } from "@/server/repositories/revision";
-import { canLoad, decisionSchema, loadAccount, outcome, provider, reviewBatch, reviewSelection, reviewStates, type AssignedLot, type LoadPreview, type ReviewSummary } from "@/features/inventario/revision";
+import { canLoad, decisionSchema, loadAccount, outcome, provider, reasons, reviewBatch, reviewSelection, reviewStates, type AssignedLot, type LoadPreview, type ReviewSummary } from "@/features/inventario/revision";
 
 type Table = keyof typeof columns;
 const dates: Record<Table, string> = {
@@ -66,7 +66,7 @@ export async function operation(request: Request, path: string[], actor: Profile
   const add = async (data: z.output<typeof reviewBatch>) => {
     admin();
     const cipher = credentials();
-    return checked(await db.rpc("cargar_revision", {
+    return checked(await db.rpc("cargar_revision_con_panel", {
       p_actor: actor.id, p_plataforma: data.plataforma_id, p_duracion: data.duracion,
       p_cuentas: data.cuentas.map(({ contrasena, ...row }) => ({ ...row, contrasena_cifrada: cipher.encrypt(contrasena) })),
     }));
@@ -268,28 +268,76 @@ export async function operation(request: Request, path: string[], actor: Profile
       if (refreshed.error) throw new HttpError(500, "No se pudieron actualizar los plazos.");
       const start = (p.page - 1) * p.limit;
       let sql = db.from("lotes_revision")
-        .select("id,revisor_id,cantidad,asignado_at,cerrado_at,revisor:profiles!lotes_revision_revisor_id_fkey(nombre),plataforma:plataformas(id,nombre,slug,color,icono),pendientes:ciclos_revision(count)", { count: "exact" })
-        .eq("pendientes.estado", "PENDIENTE").order("cerrado_at", { ascending: false, nullsFirst: true })
+        .select("id,revisor_id,cantidad,asignado_at,cerrado_at,revisor:profiles!lotes_revision_revisor_id_fkey(nombre),plataforma:plataformas(id,nombre,slug,color,icono),pendientes:ciclos_revision(count),procesadas:ciclos_revision(count)", { count: "exact" })
+        .eq("pendientes.estado", "PENDIENTE").in("procesadas.estado", ["APROBADA", "REPORTADA"]).order("cerrado_at", { ascending: false, nullsFirst: true })
         .order("asignado_at", { ascending: false }).order("id").range(start, start + p.limit - 1);
       if (!p.todos) sql = sql.eq("revisor_id", actor.id);
-      const result = await sql;
-      const rows = checked(result) as unknown as (Omit<AssignedLot, "pendientes"> & { pendientes: { count: number }[] })[];
-      return { items: rows.map((row) => ({ ...row, pendientes: row.pendientes[0]?.count ?? 0 })), total: result.count ?? 0, page: p.page, limit: p.limit };
+      if (p.plataforma_id) sql = sql.eq("plataforma_id", p.plataforma_id);
+      if (url.searchParams.get("abiertos") === "1") sql = sql.is("cerrado_at", null);
+      const counts = reviewStates.map((estado) => {
+        let count = db.from("ciclos_revision").select("id,lotes_revision!inner(revisor_id)", { count: "exact", head: true }).eq("estado", estado);
+        if (!p.todos) count = count.eq("lotes_revision.revisor_id", actor.id);
+        if (p.plataforma_id) count = count.eq("plataforma_id", p.plataforma_id);
+        return count;
+      });
+      const lotCount = (open: boolean) => {
+        let count = db.from("lotes_revision").select("id", { count: "exact", head: true });
+        if (open) count = count.is("cerrado_at", null);
+        if (!p.todos) count = count.eq("revisor_id", actor.id);
+        if (p.plataforma_id) count = count.eq("plataforma_id", p.plataforma_id);
+        return count;
+      };
+      const [result, openCount, totalCount, ...states] = await Promise.all([sql, lotCount(true), lotCount(false), ...counts]);
+      if ([openCount, totalCount, ...states].some((entry) => entry.error)) throw new HttpError(500, "No se pudieron consultar los indicadores de revisión.");
+      const rows = checked(result) as unknown as (Omit<AssignedLot, "pendientes" | "procesadas"> & { pendientes: { count: number }[]; procesadas: { count: number }[] })[];
+      return { items: rows.map((row) => ({ ...row, pendientes: row.pendientes[0]?.count ?? 0, procesadas: row.procesadas[0]?.count ?? 0 })),
+        total: result.count ?? 0, lotes: totalCount.count ?? 0, page: p.page, limit: p.limit,
+        abiertos: openCount.count ?? 0, resultados: Object.fromEntries(reviewStates.map((state, index) => [state, states[index].count ?? 0])) };
     }
     case "GET revision/cuentas": {
-      const p = paging.extend({ lote_id: id.optional(), resultado_revision: z.enum(reviewStates).optional() }).parse(Object.fromEntries(url.searchParams));
+      const p = paging.extend({ lote_id: id.optional(), resultado_revision: z.enum(reviewStates).optional(),
+        resultados: z.enum(["APROBADA", "REPORTADA"]).optional(), todos: z.literal("1").optional(),
+        credenciales: z.literal("1").optional(),
+      }).parse(Object.fromEntries(url.searchParams));
+      if (p.credenciales && p.limit > 10) throw new HttpError(400, "La página admite hasta diez credenciales.");
+      const withPasswords = async <T extends { id: string; estado: string }>(items: T[], lot?: string) => {
+        const finalized = items.filter((item) => item.estado !== "PENDIENTE").map((item) => item.id);
+        const pending = items.filter((item) => item.estado === "PENDIENTE").map((item) => item.id);
+        const [results, active] = await Promise.all([
+          finalized.length ? db.rpc("revelar_resultados_revision", { p_actor: actor.id, p_ciclos: finalized }).then(checked) : [],
+          lot && pending.length ? db.rpc("revelar_pagina_revision", { p_actor: actor.id, p_lote: lot, p_ciclos: pending }).then(checked) : [],
+        ]);
+        const secrets = [...results, ...active] as { id: string; contrasena_cifrada: string }[];
+        const passwords = new Map(secrets.map((row) => [row.id, credentials().decrypt(row.contrasena_cifrada)]));
+        return items.map((item) => ({ ...item, contrasena: passwords.get(item.id) }));
+      };
+      if (p.todos) admin();
+      if (p.resultados) {
+        const start = (p.page - 1) * p.limit;
+        let results = db.from("ciclos_revision")
+          .select("id,correo,panel,estado,cargado_at,fecha_vencimiento,plataformas(nombre,slug,icono),lotes_revision!inner(id,revisor_id)", { count: "exact" })
+          .eq("estado", p.resultados).order("cargado_at", { ascending: false }).order("id").range(start, start + p.limit - 1);
+        if (!p.todos) results = results.eq("lotes_revision.revisor_id", actor.id);
+        if (p.plataforma_id) results = results.eq("plataforma_id", p.plataforma_id);
+        if (p.q) results = results.ilike("correo", `%${p.q.replace(/[\\%_]/g, "\\$&")}%`);
+        const result = await results;
+        const items = checked(result);
+        return { items: p.credenciales ? await withPasswords(items) : items, total: result.count ?? 0, page: p.page, limit: p.limit };
+      }
       if (p.lote_id && actor.rol !== "ADMIN") {
         checked(await db.from("lotes_revision").select("id").eq("id", p.lote_id).eq("revisor_id", actor.id).single());
       }
       const start = (p.page - 1) * p.limit;
-      let sql = db.from("ciclos_revision").select("id,correo,plataforma_id,proveedor,fecha_vencimiento,estado,atrasada,renovacion,lote_id", { count: "exact" })
+      let sql = db.from("ciclos_revision").select("id,correo,plataforma_id,proveedor,panel,cargado_at,fecha_vencimiento,estado,atrasada,renovacion,lote_id", { count: "exact" })
         .order("cargado_at").order("id").range(start, start + p.limit - 1);
       if (p.plataforma_id) sql = sql.eq("plataforma_id", p.plataforma_id);
       sql = p.lote_id ? sql.eq("lote_id", p.lote_id) : sql.eq("estado", "PENDIENTE").is("lote_id", null);
       if (p.resultado_revision) sql = sql.eq("estado", p.resultado_revision);
       if (p.q) sql = sql.ilike("correo", `%${p.q.replace(/[\\%_]/g, "\\$&")}%`);
       const result = await sql;
-      return { items: checked(result), total: result.count ?? 0, page: p.page, limit: p.limit };
+      const items = checked(result);
+      return { items: p.credenciales && p.lote_id ? await withPasswords(items, p.lote_id) : items,
+        total: result.count ?? 0, page: p.page, limit: p.limit };
     }
     case "POST revision/asignar": {
       const data = z.object({ plataforma_id: id, revisor_id: id.optional(), cantidad: z.number().int().min(1).max(500) }).parse(await body());
@@ -306,6 +354,23 @@ export async function operation(request: Request, path: string[], actor: Profile
         p_actor: actor.id, p_ciclo: rowId(), p_lote: data.lote_id, p_resultado: data.resultado,
         p_motivo: data.resultado === "REPORTADA" ? data.motivo : null,
         p_detalle: data.resultado === "REPORTADA" ? data.detalle ?? null : null,
+      }));
+    }
+    case "PATCH revision/:id/resultado": {
+      const data = z.object({
+        anterior: z.enum(["APROBADA", "REPORTADA"]), resultado: z.enum(reviewStates),
+        motivo: z.enum(reasons).optional(), detalle: note, contrasena: password.optional(),
+      }).parse(await body());
+      return checked(await db.rpc("editar_resultado_revision", {
+        p_actor: actor.id, p_ciclo: rowId(), p_anterior: data.anterior, p_resultado: data.resultado,
+        p_motivo: data.motivo ?? null, p_detalle: data.detalle ?? null,
+        p_cifrada: data.contrasena ? credentials().encrypt(data.contrasena) : null,
+      }));
+    }
+    case "PATCH revision/:id/contrasena": {
+      const data = z.object({ contrasena: password, resultado: z.literal(true).optional() }).parse(await body());
+      return checked(await db.rpc(data.resultado ? "registrar_contrasena_resultado_revision" : "editar_contrasena_revision", {
+        p_actor: actor.id, p_ciclo: rowId(), p_cifrada: credentials().encrypt(data.contrasena),
       }));
     }
     case "POST revision/:id/resultados": {

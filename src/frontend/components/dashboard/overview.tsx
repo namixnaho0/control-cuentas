@@ -8,6 +8,7 @@ import type { Kpi, Stock } from "@/types/data";
 import { Failure, Pending } from "@/components/shared/states";
 import { Heading } from "@/components/shared/heading";
 import { Button } from "@/components/ui/button";
+import { LoadAccounts } from "@/components/inventario/load-form";
 import { number } from "@/lib/utils/format";
 import type { ReviewSummary } from "@/features/inventario/revision";
 import { PlatformBoard } from "./platform-board";
@@ -39,6 +40,7 @@ export function Overview({ catalog = false, admin = false }: { catalog?: boolean
   return <div className="overview">
     <Heading title={catalog ? "Inventario por plataforma" : "Resumen de inventario"} description={catalog ? "Busca una plataforma y consulta su disponibilidad." : "Stock, entregas y actividad del equipo."}>
       {!catalog && <Button asChild><Link href="/entregas?nueva=1"><Send size={17} />Nueva entrega</Link></Button>}
+      {catalog && admin && <LoadAccounts />}
     </Heading>
     {error ? <Failure error={error} retry={() => { void stock.refetch(); if (!catalog) void kpi.refetch(); }} /> : stock.isPending || (!catalog && !data) ? <Pending /> : <>
       {!catalog && <section className="overview-metrics" aria-label="Indicadores de inventario">
@@ -48,7 +50,7 @@ export function Overview({ catalog = false, admin = false }: { catalog?: boolean
         </article>)}
       </section>}
       <div className="overview-workbench" data-catalog={catalog}>
-        <PlatformBoard stock={platforms} admin={admin} />
+        <PlatformBoard stock={platforms} admin={admin && !catalog} />
         {!catalog && <StockSidebar complete={distribution.complete} individual={distribution.individual} admin={admin} />}
       </div>
       {!catalog && data && <>

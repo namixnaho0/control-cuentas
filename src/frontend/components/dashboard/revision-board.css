@@ -6,12 +6,13 @@
   padding-top: .9rem;
   border-top: 1px solid var(--line);
 }
-.review-platform-filter { min-width: 0; flex-wrap: wrap; }
-.review-platform-filter button { gap: .36rem; }
+.review-platform-filter { min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; user-select: none; cursor: grab; }
+.review-platform-filter:active { cursor: grabbing; }
+.review-platform-filter button { flex: none; white-space: nowrap; gap: .36rem; }
+.review-platform-filter img { pointer-events: none; }
 .review-platform-filter .platform-logo,
 .review-platform-filter .platform-wordmark { width: 16px; height: 16px; }
 .review-platform-filter .platform-icon { width: 16px; height: 16px; }
-.review-platform-filter select { width: auto; max-width: 10rem; min-height: 35px; font-size: .76rem; }
 .review-workbench { display: grid; grid-template-columns: minmax(250px,.94fr) minmax(0,1.48fr); align-items: start; gap: .8rem; }
 .review-queue, .review-detail {
   background: radial-gradient(ellipse at 98% 0%,color-mix(in srgb,var(--deck-accent) 12%,transparent),transparent 65%),var(--surface);
@@ -19,6 +20,21 @@
 }
 .review-queue ul { display: grid; gap: .4rem; margin: .8rem 0 0; list-style: none; padding: 0; }
 .review-queue > .empty { margin-top: .75rem; }
+.review-queue.review-active-lots > ul {
+  grid-auto-flow: column;
+  grid-auto-columns: min(100%, 15rem);
+  gap: .5rem;
+  max-height: none;
+  overflow-x: auto;
+  padding: .15rem .1rem .45rem;
+  scrollbar-width: thin;
+}
+.review-queue .review-active-lot { grid-template-columns: 28px minmax(0,1fr) auto; gap: .35rem; padding: .4rem; }
+.review-active-lot .review-brand { width: 28px; height: 28px; }
+.review-active-lot .review-brand .platform-logo, .review-active-lot .review-brand .platform-wordmark { width: 19px; height: 19px; }
+.review-active-lot .review-row-label strong { font-size: .75rem; }
+.review-active-lot .badge { padding: .15rem .35rem; font-size: .64rem; white-space: nowrap; }
+.review-active-lot-meta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-between; gap: .2rem .45rem; border-top: 1px solid var(--line); padding-top: .3rem; color: var(--muted); font-size: .68rem; }
 .review-counter, .review-pill {
   display: inline-flex;
   align-items: center;
@@ -32,8 +48,6 @@
   font-size: .72rem;
   font-weight: 680;
 }
-.review-pill[data-assigned="true"] { color: #164b92; background: #e3eeff; border-color: #98b2e1; }
-[data-theme="dark"] .review-pill[data-assigned="true"] { color: #a8ccff; background: #192949; border-color: #395d93; }
 .review-queue-row {
   display: grid;
   grid-template-columns: 34px minmax(0,1fr) auto 15px;
@@ -120,4 +134,71 @@
   .lot-account-row:first-child { border-top: 1px solid var(--line); border-radius: 8px 8px 0 0; }
   .lot-account-row .badge { grid-column: 2; grid-row: 2; }
   .lot-account-row .button { grid-column: 3; grid-row: 1 / span 2; min-height: 42px; }
+}
+
+.assigned-workspace .task-metrics { grid-template-columns: repeat(5,minmax(0,1fr)); }
+.task-metrics button { text-align: left; }
+.task-metrics button[aria-pressed="true"] { border-color: var(--deck-accent); }
+.task-metrics strong { display: block; font-size: 1.35rem; line-height: 1.2; }
+.task-toolbar { display: grid; grid-template-columns: auto minmax(110px,1fr) minmax(110px,1fr) minmax(140px,1.25fr); gap: .55rem; align-items: center; }
+.task-toolbar > * { min-width: 0; }
+.task-views { flex-wrap: wrap; }
+.task-views button { display: inline-flex; align-items: center; gap: .3rem; }
+.task-scope { grid-column: 1 / -1; justify-self: start; }
+.assigned-workspace .review-workbench { grid-template-columns: minmax(174px,1fr) minmax(0,3.2fr); align-items: stretch; }
+.assigned-workspace .review-workbench[data-queue-open="false"] { grid-template-columns: 44px minmax(0,1fr); }
+.assigned-workspace [data-queue-open="false"] .review-queue { align-self: start; padding: 0; }
+.task-queue-toggle { display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: .5rem; align-items: center; width: 100%; padding: 0; text-align: left; font-weight: 700; }
+.task-queue-toggle[aria-expanded="false"] { display: grid; place-items: center; min-height: 42px; grid-template-columns: 1fr; }
+.assigned-workspace .review-queue-row { grid-template-columns: 34px minmax(0,1fr) auto; }
+.task-meta span, .task-credentials, .task-days { display: inline-flex; align-items: center; gap: .3rem; }
+.task-lot-title { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .4rem; }
+.task-lot-title .badge { padding: .12rem .4rem; font-size: .65rem; }
+.task-lot-progress { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .45rem; align-items: center; }
+.task-lot-progress small { color: var(--muted); font-size: .72rem; white-space: nowrap; }
+.assigned-workspace .review-detail { align-content: start; min-width: 0; gap: .75rem; }
+.assigned-workspace .review-detail-head { display: grid; grid-template-columns: auto minmax(0,1fr) minmax(105px,.45fr); }
+.task-heading, .task-meta, .task-row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .55rem; }
+.task-meta, .task-progress, .task-footer { color: var(--muted); font-size: .75rem; }
+.task-progress-label { display: flex; align-items: center; justify-content: space-between; gap: .4rem; }
+.task-progress-label strong { color: var(--deck-link); font-variant-numeric: tabular-nums; }
+.task-progress span { text-align: right; }
+.assigned-workspace .review-progress { appearance: none; border: 0; border-radius: 999px; overflow: hidden; background: var(--line); }
+.assigned-workspace .review-progress::-webkit-progress-bar { background: var(--line); border-radius: 999px; }
+.assigned-workspace .review-progress::-webkit-progress-value { background: linear-gradient(90deg,var(--deck-accent),var(--deck-link)); border-radius: 999px; }
+.assigned-workspace .review-progress::-moz-progress-bar { background: linear-gradient(90deg,var(--deck-accent),var(--deck-link)); border-radius: 999px; }
+.task-table-scroll { max-height: min(55vh, 28rem); overflow: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 8px; }
+.task-table { width: 100%; border-collapse: collapse; font-size: .78rem; }
+.task-table .lot-account-row { display: table-row; border: 0; }
+.task-table th, .task-table td { padding: .4rem .55rem; text-align: left; vertical-align: middle; }
+.task-table th { position: sticky; top: 0; z-index: 1; color: var(--muted); white-space: nowrap; background: color-mix(in srgb,var(--deck-accent) 12%,var(--surface)); }
+.task-table td { border-top: 1px solid var(--line); }
+.task-table .lot-email { min-width: 8rem; font-size: inherit; }
+.task-table .task-reset-password { width: 100%; }
+.task-contact-line, .task-password { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .3rem; }
+.task-date-stack { display: grid; gap: .22rem; white-space: nowrap; }
+.task-date-stack small { color: var(--muted); }
+.task-table .task-password { min-width: 6rem; overflow-wrap: anywhere; }
+.task-table .task-password code { white-space: pre-wrap; }
+.task-table input.task-password-input { width: 100%; min-width: 6rem; height: auto; min-height: 28px; }
+.task-credentials { color: var(--muted); }
+.task-credentials button { display: grid; place-items: center; min-width: 27px; min-height: 27px; padding: 0; }
+.task-table .task-row-actions .button { width: auto; min-height: 30px; padding: .22rem .5rem; font-size: .73rem; }
+.task-footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.task-pages { display: flex; gap: .3rem; }
+.task-pages .button { min-width: 33px; min-height: 32px; padding: .2rem .4rem; }
+
+@container (max-width: 950px) {
+  .task-toolbar { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .task-views { grid-column: 1 / -1; justify-self: start; }
+}
+@container (max-width: 690px) {
+  .assigned-workspace .review-workbench { grid-template-columns: minmax(0,1fr); }
+  .assigned-workspace .task-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@container (max-width: 460px) {
+  .task-toolbar { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .task-toolbar .platform-search { grid-column: 1 / -1; }
+  .assigned-workspace .review-detail-head { grid-template-columns: auto minmax(0,1fr); }
+  .task-progress { grid-column: 1 / -1; }
 }

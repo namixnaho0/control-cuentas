@@ -1,0 +1,43 @@
+.scroll {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .85rem;
+}
+
+.table th,
+.table td {
+  padding: .55rem .7rem;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.table th {
+  background: var(--canvas);
+  white-space: nowrap;
+}
+
+.table td {
+  border-top: 1px solid var(--line);
+}
+
+.table td:first-child {
+  min-width: 10rem;
+  overflow-wrap: anywhere;
+}
+
+.table time {
+  white-space: nowrap;
+}
+
+.table small {
+  display: block;
+  margin-top: .15rem;
+  color: var(--muted);
+}

@@ -5,12 +5,13 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import Link from "next/link";
-import { ArrowLeft, Plus, Upload, Send } from "lucide-react";
+import { ArrowLeft, Send } from "lucide-react";
 import { account } from "@/lib/validations/schemas";
 import { provider } from "@/features/inventario/revision";
 import { calendarDate } from "@/lib/utils/format";
-import { LoadForm } from "./load-form";
+import { LoadAccounts } from "./load-form";
 import { AccountHistory } from "./account-history";
+import { SaleTemplate } from "./sale-template";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/dialog";
 import { PlatformLogo } from "@/components/shared/platform-logo";
@@ -20,10 +21,10 @@ import { useAction } from "@/hooks/action";
 import type { Platform } from "@/types/data";
 import type { Profile } from "@/types/profile";
 
-type Mode = "add" | "edit" | "import" | "report" | "detail" | "archive" | "delete" | "history" | "sell" | "sale";
+type Mode = "edit" | "report" | "detail" | "archive" | "delete" | "history" | "sell" | "sale";
 export function Inventory({ platform, profile, add }: { platform: Platform; profile: Profile; add: boolean }) {
   const admin = profile.rol === "ADMIN";
-  const [mode, setMode] = useState<Mode | null>(add && platform.activa && admin ? "add" : null);
+  const [mode, setMode] = useState<Mode | null>(null);
   const [selected, setSelected] = useState<InventoryRow | null>(null);
   const [profileNumber, setProfileNumber] = useState<number|null>(null);
   const [saleKey,setSaleKey] = useState("");
@@ -34,13 +35,12 @@ export function Inventory({ platform, profile, add }: { platform: Platform; prof
     if(next==="sell") setSaleKey(crypto.randomUUID());
   };
   const close = () => { setMode(null); setSelected(null); setSale(null); };
-  const titles: Record<Mode, string> = { add: "Agregar cuenta", edit: "Editar cuenta", import: "Cargar cuentas", report: profileNumber ? `Reportar perfil ${profileNumber}` : "Reportar cuenta", detail: "Detalle de la cuenta", archive: "Archivar cuenta", delete: "Eliminar cuenta", history: "Historial de la cuenta", sell: profileNumber ? `Vender perfil ${profileNumber}` : "Vender cuenta completa", sale: profileNumber ? `Editar venta · Perfil ${profileNumber}` : "Editar venta · Cuenta completa" };
+  const titles: Record<Mode, string> = { edit: "Editar cuenta", report: profileNumber ? `Reportar perfil ${profileNumber}` : "Reportar cuenta", detail: "Detalle de la cuenta", archive: "Archivar cuenta", delete: "Eliminar cuenta", history: "Historial de la cuenta", sell: profileNumber ? `Vender perfil ${profileNumber}` : "Vender cuenta completa", sale: profileNumber ? `Editar venta · Perfil ${profileNumber}` : "Editar venta · Cuenta completa" };
   return <div className="inventory-detail">
     <header className="inventory-heading">
       <div className="inventory-title"><Link href="/inventario"><ArrowLeft size={17} />Volver al inventario</Link>
         <h1><PlatformLogo slug={platform.slug} icon={platform.icono} />{platform.nombre}</h1></div>
-      {platform.activa && <div className="actions">{admin && <><Button onClick={() => open("add")}><Plus size={17} />Agregar cuenta</Button>
-        <Button variant="outline" onClick={() => open("import")}><Upload size={17} />Carga masiva</Button></>}
+      {platform.activa && <div className="actions">{admin && <LoadAccounts initialPlatform={platform.id} initiallyOpen={add} />}
         <Button variant="outline" asChild><Link href={`/entregas?nueva=1&plataforma=${platform.id}`}><Send size={16} />Entregar</Link></Button></div>}
     </header>
     <InventoryTable platform={platform} admin={admin} reveal={admin||profile.puede_revelar} action={open} />
@@ -49,7 +49,6 @@ export function Inventory({ platform, profile, add }: { platform: Platform; prof
         const result = await run(`cuentas/${selected.id}`, "PATCH", values);
         if (result) close();
       }} busy={busy} />}
-      {(mode === "add" || mode === "import") && admin && <LoadForm key={mode} platform={platform.id} platformName={platform.nombre} bulk={mode === "import"} close={close} />}
       {mode === "detail" && selected && <div className="form-stack">
         <strong className="break-all">{selected.correo}</strong>
         <p>Proveedor: {selected.proveedor || "Sin proveedor"}</p>
@@ -79,7 +78,7 @@ export function Inventory({ platform, profile, add }: { platform: Platform; prof
       {mode==="sell" && selected && <div className="form-stack">
         <p><strong className="break-all">{selected.correo}</strong></p>
         <p>{profileNumber ? `Se venderá solo el perfil ${profileNumber}; los demás perfiles seguirán disponibles.` : `Se venderá la cuenta completa con sus ${selected.capacidad} perfiles.`}</p>
-        {sale ? <><p>Venta registrada.</p>{(admin||profile.puede_revelar) && <Secrets endpoint={`entregas/${sale}/copiar`} />}<Button onClick={close}>Listo</Button></>
+        {sale ? <><p>Venta registrada.</p>{(admin||profile.puede_revelar) && <SaleTemplate delivery={sale} expires={selected.fecha_vencimiento} seller={profile.nombre} />}<Button onClick={close}>Listo</Button></>
         : <Button disabled={busy} onClick={async()=>{const id=await run<string>(`cuentas/${selected.id}/vender`,"POST",{perfil:profileNumber,idempotency_key:saleKey},"Venta registrada");if(id)setSale(id);}}>Confirmar venta</Button>}
       </div>}
       {mode==="sale" && selected && <SaleEditor key={`${selected.id}:${profileNumber??"completa"}`} row={selected} perfil={profileNumber} platform={platform} close={close} />}
