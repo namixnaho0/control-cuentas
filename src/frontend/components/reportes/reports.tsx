@@ -40,14 +40,15 @@ export function ReportDetail({ id, admin }: { id: string; admin: boolean }) {
     <div className="panel form-stack"><span className="badge" data-state={item.estado}>{stateLabel(item.estado)}</span>
       <p>Correo reportado: <strong>{item.correo_reportado ?? item.ciclo?.correo ?? account.data?.correo ?? "Cuenta asociada"}</strong></p>
       {account.data && <p>Correo vigente: <strong>{account.data.correo}</strong></p>}
+      {item.perfil!==null && <p>Perfil {String(item.perfil).padStart(2,"0")}</p>}
       <p>{item.descripcion || "Sin observaciones"}</p>
       {item.ciclo && <p>{item.ciclo.plataformas.nombre} · {item.ciclo.proveedor || "Sin proveedor"}{item.ciclo.renovacion && " · Renovación"}</p>}
       {item.fecha_resolucion && <p>Resuelto el {date(item.fecha_resolucion)}</p>}
       {admin && item.estado !== "RESUELTO" && <div className="actions">
         <Button variant="outline" onClick={() => setMode("revisar")}>Marcar en revisión</Button>
         <Button variant="outline" onClick={() => setMode("resolver")}>Resolver sin reemplazo</Button>
-        <Button onClick={() => setMode(item.admite_cambio_correo ? "identidad" : "reemplazar")}>Reemplazar</Button>
-        {!item.ciclo && item.admite_cambio_correo && <Button variant="outline" onClick={() => setMode("reemplazar")}>Usar cuenta de stock</Button>}
+        {item.perfil===null && <Button onClick={() => setMode(item.admite_cambio_correo ? "identidad" : "reemplazar")}>Reemplazar</Button>}
+        {item.perfil===null && !item.ciclo && item.admite_cambio_correo && <Button variant="outline" onClick={() => setMode("reemplazar")}>Usar cuenta de stock</Button>}
       </div>}
       {identity && <div className="actions"><Button variant="outline" onClick={() => setMode("historial")}>Ver historial de la cuenta</Button></div>}
       {admin && item.cuenta_reemplazo_id && <Secrets endpoint={`reportes/${id}/copiar`} label="Ver credenciales del reemplazo" />}
@@ -66,7 +67,7 @@ export function ReportDetail({ id, admin }: { id: string; admin: boolean }) {
           <label>Correo nuevo<input type="email" name="correo" maxLength={254} required /></label>
           <label>Contraseña nueva<input type="password" name="contrasena" maxLength={1024} autoComplete="new-password" required /></label>
         </> : mode === "revisar" ? <label>Observaciones<textarea defaultValue={item.descripcion ?? ""} name="descripcion" maxLength={1000} /></label>
-          : <p>{mode === "reemplazar" ? "Se asignará la cuenta disponible más antigua de la misma plataforma." : item.ciclo ? "El reporte se cerrará sin agregar la cuenta a stock." : "La cuenta volverá al estado Vendida."}</p>}
+          : <p>{mode === "reemplazar" ? "Se asignará la cuenta disponible más antigua de la misma plataforma." : item.ciclo ? "El reporte se cerrará sin agregar la cuenta a stock." : item.perfil!==null?"Se quitará el bloqueo de este reporte. Si el perfil ya se vendió, seguirá vendido.":"Se cerrará el reporte de la cuenta."}</p>}
         <Button disabled={busy}>Confirmar</Button>
       </form>}
     </Modal>

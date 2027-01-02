@@ -12,6 +12,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^6.0.3",
     "@hookform/resolvers": "^7.0.29",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.121.0",

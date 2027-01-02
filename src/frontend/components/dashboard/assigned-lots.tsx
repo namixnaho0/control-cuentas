@@ -27,11 +27,11 @@ export function AssignedLots({ profile, initialLot }: { profile: Profile; initia
   const lots = useApi<Page<AssignedLot>>(`revision/lotes?page=${lotPage}${admin && all ? "&todos=1" : ""}`, true, 30_000);
   const active = lots.data?.items.find((lot) => lot.id === current) ?? lots.data?.items[0];
   return <div className="overview review-workspace">
-    <Heading title="Mis lotes" description="Marca las cuentas una por una y aplica el resultado a las seleccionadas.">
+    <Heading title="Mis Tareas" description="Marca las cuentas una por una y aplica el resultado a las seleccionadas.">
       <Button variant="outline" asChild><Link href="/revision"><FolderOpen size={17} />Apartar cuentas</Link></Button>
     </Heading>
     {admin && <div className="review-scope overview-segment" role="group" aria-label="Asignaciones visibles">
-      <button type="button" aria-pressed={!all} onClick={() => { setAll(false); setLotPage(1); }}>Mis lotes</button>
+      <button type="button" aria-pressed={!all} onClick={() => { setAll(false); setLotPage(1); }}>Mis Tareas</button>
       <button type="button" aria-pressed={all} onClick={() => { setAll(true); setLotPage(1); }}>Todos los lotes</button>
     </div>}
     {lots.error ? <Failure error={lots.error} retry={() => void lots.refetch()} /> : !lots.data ? <Pending /> :

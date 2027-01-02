@@ -57,6 +57,7 @@ export function LoadForm({ platform, platformName, bulk, close }: { platform: st
       <label>Contraseña<input type="password" autoComplete="off" name="contrasena" maxLength={1024} required /></label>
     </>}
     <label>Proveedor (opcional)<input name="proveedor" maxLength={120} list="proveedores-carga" /></label>
+    <label>Panel (opcional)<input name="panel" maxLength={120} /></label>
     <datalist id="proveedores-carga">{providers.data?.map((name) => <option key={name} value={name} />)}</datalist>
     <label>Duración<select name="duracion"><option value="1">30 días</option><option value="3">3 meses</option><option value="6">6 meses</option></select></label>
     {preview && <div className="preview" aria-live="polite">

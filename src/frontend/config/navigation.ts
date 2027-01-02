@@ -2,7 +2,7 @@ import { LayoutDashboard, TvMinimal, Send, Flag, History, UsersRound, Settings, 
 export const navigation = [
   { href: "/dashboard", label: "Resumen", icon: LayoutDashboard },
   { href: "/revision", label: "Revisión", icon: ClipboardCheck },
-  { href: "/mis-lotes", label: "Mis lotes", icon: FolderOpen },
+  { href: "/mis-lotes", label: "Mis Tareas", icon: FolderOpen },
   { href: "/inventario", label: "Inventario", icon: TvMinimal },
   { href: "/entregas", label: "Entregas", icon: Send },
   { href: "/reportes", label: "Reportes", icon: Flag },

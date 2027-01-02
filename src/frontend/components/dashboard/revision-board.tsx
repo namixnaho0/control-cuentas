@@ -48,7 +48,7 @@ export function RevisionBoard({ profile }: { profile: Profile }) {
   const sizes = [
     { label: "Pendientes", total: queue.reduce((value, item) => value + item.disponibles, 0), note: "Cuentas por apartar", Icon: Layers3, tone: "violet" },
     { label: "Colas disponibles", total: queue.length, note: "Plataformas con pendientes", Icon: ListChecks, tone: "blue" },
-    { label: "Mis lotes activos", total: lots.filter((lot) => lot.revisor_id === profile.id).length, note: "Ver en Mis lotes", Icon: FolderOpen, tone: "violet" },
+    { label: "Mis Tareas activas", total: lots.filter((lot) => lot.revisor_id === profile.id).length, note: "Ver en Mis Tareas", Icon: FolderOpen, tone: "violet" },
     { label: "Personas revisando", total: new Set(lots.map((lot) => lot.revisor_id)).size, note: "Con un lote asignado", Icon: UsersRound, tone: "pink" },
   ];
 
@@ -64,10 +64,10 @@ export function RevisionBoard({ profile }: { profile: Profile }) {
   }
 
   return <div className="overview review-workspace">
-    <Heading title="Mesa de revisión" description="Aparta cuentas por plataforma. Los resultados se registran en Mis lotes.">
+    <Heading title="Mesa de revisión" description="Aparta cuentas por plataforma. Los resultados se registran en Mis Tareas.">
       <div className="actions">
         {admin && <Button variant="outline" asChild><Link href="/inventario"><Inbox size={17} />Cargar cuentas</Link></Button>}
-        <Button asChild><Link href="/mis-lotes"><FolderOpen size={17} />Mis lotes</Link></Button>
+        <Button asChild><Link href="/mis-lotes"><FolderOpen size={17} />Mis Tareas</Link></Button>
       </div>
     </Heading>
     <section className="overview-metrics review-metrics" aria-label="Indicadores de revisión">
@@ -136,7 +136,7 @@ function AvailableReview({ platform, profile, users, userError, busy, reserve }:
   }}>
     <div className="review-quantity">
       <strong>{number(platform.disponibles)}</strong>
-      <div><h3>Cuentas disponibles</h3><p>El lote quedará en Mis lotes para que selecciones las cuentas que quieras procesar.</p></div>
+      <div><h3>Cuentas disponibles</h3><p>El lote quedará en Mis Tareas para que selecciones las cuentas que quieras procesar.</p></div>
     </div>
     {profile.rol === "ADMIN" && <label>Revisor<select value={reviewer} disabled={busy} onChange={(event) => setReviewer(event.target.value)}>
       <option value={profile.id}>Yo</option>

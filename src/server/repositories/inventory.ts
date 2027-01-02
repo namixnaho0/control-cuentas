@@ -5,8 +5,8 @@ import type { Platform } from "@/types/data";
 export const columns = {
   cuentas: "id,plataforma_id,correo,estado,observaciones,proveedor,fecha_vencimiento,fecha_ingreso,fecha_venta,fecha_archivado,created_by,updated_at,perfiles_entregados,perfiles_capacidad",
   entregas: "id,folio,plataforma_id,cantidad,cliente,usuario_id,fecha_entrega,estado,observaciones,modalidad,plataformas(nombre,slug),profiles(nombre)",
-  reportes: "id,cuenta_id,ciclo_revision_id,ciclo:ciclos_revision(correo,proveedor,renovacion,cuenta_id,plataformas(nombre)),correo_reportado,motivo,descripcion,estado,cuenta_reemplazo_id,usuario_id,fecha_reporte,fecha_resolucion",
-  movimientos: "*,plataformas(nombre),profiles(nombre)",
+  reportes: "id,cuenta_id,perfil,ciclo_revision_id,ciclo:ciclos_revision(correo,proveedor,renovacion,cuenta_id,plataformas(nombre)),correo_reportado,motivo,descripcion,estado,cuenta_reemplazo_id,usuario_id,fecha_reporte,fecha_resolucion",
+  movimientos: "*,cuenta_correo,plataformas(nombre),profiles(nombre)",
   plataformas: "*",
   profiles: "id,nombre,email,rol,activo,puede_revelar,created_at,updated_at",
 };

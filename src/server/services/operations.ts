@@ -1,4 +1,5 @@
 import "server-only";
+import { mexicoDay } from "@/lib/utils/format";
 import { z } from "zod";
 import { readSheet } from "read-excel-file/node";
 import { database } from "@/server/supabase/client";
@@ -36,6 +37,7 @@ export async function operation(request: Request, path: string[], actor: Profile
     let sql = db.from(table).select(columns[table], { count: "exact" })
       .order(dates[table], { ascending: table === "plataformas" }).order("id").range(start, start + p.limit - 1);
     if (p.plataforma_id && ["cuentas", "entregas", "movimientos"].includes(table)) sql = sql.eq("plataforma_id", p.plataforma_id);
+    if (table === "cuentas") sql = sql.is("retirada_en", null);
     if (table === "cuentas" && p.estado) sql = sql.eq("estado", p.estado);
     if (table === "reportes" && p.cuenta_id) sql = sql.eq("cuenta_id", p.cuenta_id);
     if (table === "cuentas" && p.q) sql = sql.ilike("correo_normalizado", `%${p.q.toLowerCase().replace(/[\\%_]/g, "\\$&")}%`);
@@ -44,6 +46,7 @@ export async function operation(request: Request, path: string[], actor: Profile
       if (["entregas", "movimientos", "reportes"].includes(table)) sql = sql.eq("usuario_id", actor.id);
     }
     if (table === "movimientos") {
+      if (p.q) sql = sql.ilike("cuenta_correo", `%${p.q.replace(/[\\%_]/g, "\\$&")}%`);
       if (p.tipo) sql = sql.eq("tipo_movimiento", p.tipo);
       if (p.usuario_id) sql = sql.eq("usuario_id", p.usuario_id);
       if (p.desde) sql = sql.gte("created_at", p.desde);
@@ -70,7 +73,10 @@ export async function operation(request: Request, path: string[], actor: Profile
   };
   const reportAction = async (type: string, target: string, reason?: string, description?: string | null) => {
     if (type !== "REPORTAR") {
-      const current = checked(await db.from("reportes").select("ciclo_revision_id").eq("id", target).single());
+      const current = checked(await db.from("reportes").select("ciclo_revision_id,perfil").eq("id", target).single());
+      if (current.perfil !== null) return checked(await db.rpc("resolver_perfil_inventario", {
+        p_actor: actor.id, p_id: target, p_accion: type, p_descripcion: description ?? null,
+      }));
       if (current.ciclo_revision_id) return checked(await db.rpc("resolver_reporte_revision", {
         p_actor: actor.id, p_id: target, p_accion: type, p_descripcion: description ?? null,
       }));
@@ -119,6 +125,56 @@ export async function operation(request: Request, path: string[], actor: Profile
       return checked(await db.from("plataformas").update(platform.partial().parse(await body())).eq("id", rowId()).select().single());
     }
     case "GET cuentas": return list("cuentas");
+    case "GET inventario": {
+      const p = paging.extend({
+        plataforma_id: id, proveedor: z.string().max(120).optional(), panel: z.string().max(120).optional(),
+        indicador: z.enum(["total","completas","perfiles","vendidos","ventas","reportadas","vencen"]).default("total"),
+        vence: z.enum(["pronto","vencida","vigente","sin"]).optional(),
+        orden: z.enum(["correo","fecha_ingreso","fecha_vencimiento"]).default("fecha_ingreso"),
+        asc: z.enum(["1","0"]).default("0"),
+      }).parse(Object.fromEntries(url.searchParams));
+      const hoy = mexicoDay();
+      const hasta = new Date(Date.parse(hoy) + 7 * 86400000).toISOString().slice(0,10);
+      const start = (p.page-1)*p.limit;
+      let sql = db.from("inventario_detalle").select("*", { count:"exact" }).eq("plataforma_id",p.plataforma_id)
+        .order("completamente_vendida",{ ascending:true }).order(p.orden,{ ascending:p.asc==="1",nullsFirst:false })
+        .order("id").range(start,start+p.limit-1);
+      if (p.q) sql=sql.ilike("correo_normalizado",`%${p.q.toLowerCase().replace(/[\\%_]/g,"\\$&")}%`);
+      if (p.estado) sql=sql.eq("estado",p.estado);
+      if (p.proveedor) sql=p.proveedor==="__sin__"?sql.is("proveedor",null):sql.eq("proveedor",p.proveedor);
+      if (p.panel) sql=p.panel==="__sin__"?sql.is("panel",null):sql.eq("panel",p.panel);
+      if (p.indicador==="completas") sql=sql.eq("completa_disponible",true);
+      if (p.indicador==="perfiles") sql=sql.gt("perfiles_libres",0);
+      if (p.indicador==="vendidos") sql=sql.gt("perfiles_entregados",0);
+      if (p.indicador==="ventas") sql=sql.eq("completa_vendida",true);
+      if (p.indicador==="reportadas") sql=sql.or("estado.in.(REPORTADA,EN_REVISION),reportados.neq.{}");
+      if (p.vence==="pronto" || p.indicador==="vencen") sql=sql.gte("fecha_vencimiento",hoy).lte("fecha_vencimiento",hasta);
+      if (p.vence==="vencida") sql=sql.lt("fecha_vencimiento",hoy);
+      if (p.vence==="vigente") sql=sql.gte("fecha_vencimiento",hoy);
+      if (p.vence==="sin") sql=sql.is("fecha_vencimiento",null);
+      const result=await sql;
+      return {items:checked(result),total:result.count??0,page:p.page,limit:p.limit};
+    }
+    case "GET inventario/metricas": return checked(await db.rpc("metricas_inventario", {p_plataforma:id.parse(url.searchParams.get("plataforma_id"))}));
+    case "POST cuentas/:id/vender": {
+      const data=z.object({perfil:z.number().int().min(1).max(100).nullable(),idempotency_key:id}).parse(await body());
+      return checked(await db.rpc("vender_cuenta_inventario",{p_actor:actor.id,p_cuenta:rowId(),p_perfil:data.perfil,p_clave:data.idempotency_key}));
+    }
+    case "PATCH cuentas/:id/venta": {
+      const data=z.discriminatedUnion("accion",[
+        z.object({accion:z.literal("PERFIL_A_COMPLETA"),perfil:z.number().int().min(1).max(100)}),
+        z.object({accion:z.literal("QUITAR_PERFIL"),perfil:z.number().int().min(1).max(100)}),
+        z.object({accion:z.literal("COMPLETA_A_PERFIL"),perfil:z.number().int().min(1).max(100)}),
+        z.object({accion:z.literal("QUITAR_COMPLETA")}),
+      ]).parse(await body());
+      return checked(await db.rpc("editar_venta_inventario",{
+        p_actor:actor.id,p_cuenta:rowId(),p_accion:data.accion,p_perfil:"perfil" in data?data.perfil:null,
+      }));
+    }
+    case "POST cuentas/:id/reportar": {
+      const data=report.omit({cuenta_id:true}).extend({perfil:z.number().int().min(1).max(100).nullable()}).parse(await body());
+      return checked(await db.rpc("reportar_inventario",{p_actor:actor.id,p_id:rowId(),p_perfil:data.perfil,p_motivo:data.motivo,p_descripcion:data.descripcion??null}));
+    }
     case "GET cuentas/:id": return detail("cuentas");
     case "GET cuentas/:id/historial": {
       const p = query();
@@ -141,13 +197,18 @@ export async function operation(request: Request, path: string[], actor: Profile
     case "POST cuentas/masiva": return add(reviewBatch.parse(await body()));
     case "PATCH cuentas/:id": {
       admin();
-      const { contrasena, ...item } = loadAccount.pick({ correo: true, contrasena: true, proveedor: true }).partial().parse(await body());
+      const { contrasena, ...item } = loadAccount.pick({ correo: true, contrasena: true, proveedor: true, panel:true }).partial().parse(await body());
       return checked(await db.rpc("editar_cuenta_revision", {
         p_actor: actor.id, p_id: rowId(),
         p_datos: { ...item, ...(contrasena === undefined ? {} : { contrasena_cifrada: credentials().encrypt(contrasena) }) },
       }));
     }
-    case "DELETE cuentas/:id": admin(); return write("ELIMINACION", { id: rowId() });
+    case "DELETE cuentas/:id": {
+      admin();
+      const data = z.object({ motivo: z.string().trim().max(500) }).parse(await body());
+      if (!data.motivo) throw new HttpError(400, "Indica el motivo de la eliminación.");
+      return checked(await db.rpc("retirar_cuenta_inventario", { p_actor: actor.id, p_cuenta: rowId(), p_motivo: data.motivo }));
+    }
     case "POST cuentas/archivar": admin(); return write("ARCHIVADO", z.object({ ids: z.array(id).min(1).max(500) }).parse(await body()));
     case "POST cuentas/:id/revelar": return reveal("cuenta");
     case "GET entregas": return list("entregas");
@@ -181,6 +242,8 @@ export async function operation(request: Request, path: string[], actor: Profile
     case "POST reportes/:id/reemplazar": admin(); return reportAction("REEMPLAZAR", rowId());
     case "POST reportes/:id/reemplazar-credenciales": {
       admin();
+      const target=checked(await db.from("reportes").select("perfil").eq("id",rowId()).single());
+      if(target.perfil!==null) throw new HttpError(409,"Un reporte individual no puede cambiar las credenciales de toda la cuenta.");
       const data = account.pick({ correo: true, contrasena: true }).parse(await body());
       return checked(await db.rpc("reemplazar_identidad_reportada", {
         p_actor: actor.id, p_reporte: rowId(), p_correo: data.correo, p_cifrada: credentials().encrypt(data.contrasena),
@@ -329,7 +392,7 @@ export async function operation(request: Request, path: string[], actor: Profile
       catch { throw new HttpError(400, "Las decisiones de renovación no son válidas."); }
       const confirmation = z.record(z.string(), z.object({ anterior_id: id.nullable(), decision: decisionSchema.optional() })).parse(decisions);
       const valid = preview.filter(canLoad).map((row) => ({
-        correo: row.correo, contrasena: rows[row.index - 1][1], proveedor: provider.parse(form.get("proveedor") ?? undefined),
+        correo: row.correo, contrasena: rows[row.index - 1][1], proveedor: provider.parse(form.get("proveedor") ?? undefined),panel:provider.parse(form.get("panel")??undefined),
         ...confirmation[row.correo],
       }));
       if (valid.length !== Object.keys(confirmation).length || valid.some((row) => !confirmation[row.correo])) {

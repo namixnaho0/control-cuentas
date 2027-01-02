@@ -65,10 +65,10 @@ function PlatformCard({ item, admin }: { item: Stock; admin: boolean }) {
   ] as const;
   return <article className="platform-card" style={{ "--platform": platformAccent(item.slug, item.color) } as CSSProperties}>
     <header className="platform-card-head">
-      <h3 className="platform-name">
+      <h3><Link className="platform-name" href={path}>
         <PlatformLogo slug={item.slug} icon={item.icono} />
         <span>{item.nombre}</span>
-      </h3>
+      </Link></h3>
       <span className="platform-status" data-status={stockStatus}>{label}</span>
     </header>
     <div className="platform-card-body">

@@ -19,7 +19,7 @@ export function Shell({ profile, children }: { profile: Profile; children: React
   const pathname = usePathname();
   useEffect(() => {
     const sb = createBrowserClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
-    const refresh = () => void client.invalidateQueries({ predicate: (query) => /^(dashboard|cuentas)/.test(String(query.queryKey[0])) });
+    const refresh = () => void client.invalidateQueries({ predicate: (query) => /^(dashboard|cuentas|inventario)/.test(String(query.queryKey[0])) });
     const channel = sb.channel("stock-eventos").on("postgres_changes", {
       event: "*", schema: "public", table: "stock_eventos",
     }, refresh);

@@ -11,6 +11,7 @@ export const reviewStates = ["PENDIENTE", "APROBADA", "REPORTADA"] as const;
 export const provider = z.string().trim().max(120).optional();
 export const loadAccount = account.pick({ correo: true, contrasena: true }).extend({
   proveedor: provider,
+  panel: provider,
   decision: decisionSchema.optional(),
   anterior_id: id.nullable().optional(),
 });

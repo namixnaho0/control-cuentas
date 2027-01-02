@@ -20,7 +20,7 @@ export function AccountHistory({ id }: { id: string }) {
           {item.correo_anterior && <p>Correo anterior: {item.correo_anterior}</p>}
           {item.correo_nuevo && <p>Correo nuevo: {item.correo_nuevo}</p>}
           {item.descripcion && <p>{item.descripcion}</p>}
-          {(item.estado_anterior || item.estado_nuevo) && <p>{[item.estado_anterior, item.estado_nuevo].flatMap((state) => state ? [stateLabel(state)] : []).join(" → ")}</p>}
+          {(item.estado_anterior || item.estado_nuevo) && item.estado_anterior !== item.estado_nuevo && <p>{[item.estado_anterior, item.estado_nuevo].flatMap((state) => state ? [stateLabel(state)] : []).join(" → ")}</p>}
         </div>
       </li>)}</ol>}
     {history.data.total > history.data.limit && <Pagination {...history.data} change={setPage} />}

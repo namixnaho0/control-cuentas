@@ -2,7 +2,7 @@
 
 import type { CSSProperties } from "react";
 import Link from "next/link";
-import { ArrowUpRight, CircleAlert, Crown, History, Plus, ShoppingCart, UserRound } from "lucide-react";
+import { ArrowUpRight, CircleAlert, Crown, History, Pencil, Plus, ShoppingCart, Undo2, UserRound } from "lucide-react";
 import { useApi } from "@/hooks/api";
 import { Empty, Failure, Pending } from "@/components/shared/states";
 import { date, number, stateLabel } from "@/lib/utils/format";
@@ -10,6 +10,7 @@ import type { Movement, Page } from "@/types/data";
 
 function movementStyle(kind: string) {
   if (kind.startsWith("ENTREGA")) return { label: kind === "ENTREGA_PERFIL" ? "Entrega de perfil" : "Entrega completa", tone: "sale", Icon: ShoppingCart };
+  if (kind.startsWith("VENTA_")) return { label: stateLabel(kind), tone: "sale", Icon: kind === "VENTA_CANCELADA" ? Undo2 : Pencil };
   if (kind.startsWith("REPORT")) return { label: "Reporte", tone: "report", Icon: CircleAlert };
   if (kind === "ALTA" || kind === "CARGA_REVISION") return { label: "Ingreso", tone: "entry", Icon: Plus };
   return { label: stateLabel(kind), tone: "entry", Icon: History };

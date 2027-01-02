@@ -68,13 +68,13 @@ export function Administration({ kind, actor }: { kind: "plataformas" | "usuario
 
 const actions = ["ALTA", "EDICION", "ENTREGA", "REPORTAR", "REVISION", "RESOLVER", "REEMPLAZAR", "ARCHIVADO", "ELIMINACION", "REVELACION",
   "CARGA_REVISION", "RENOVACION", "RETIRO_RENOVACION", "ASIGNAR_REVISION", "LIBERAR_REVISION", "REVISION_ATRASADA",
-  "APROBAR_REVISION", "REPORTAR_REVISION", "REVELAR_REVISION"];
+  "APROBAR_REVISION", "REPORTAR_REVISION", "REVELAR_REVISION", "VENTA_A_COMPLETA", "VENTA_A_PERFIL", "VENTA_CANCELADA"];
 export function History({ admin }: { admin: boolean }) {
   const [page, setPage] = useState(1);
   const [filters, setFilters] = useState<Record<string, string>>({});
   const stock = useApi<Page<Platform>>("plataformas?limit=100");
   const users = useApi<Page<Profile>>("usuarios?limit=100", admin);
-  const data = useApi<Page<Movement>>(`historial?${new URLSearchParams({ ...filters, page: String(page) })}`);
+  const data = useApi<Page<Movement & { cuenta_correo: string | null }>>(`historial?${new URLSearchParams({ ...filters, page: String(page) })}`);
   return <>
     <Heading title="Historial" description={admin ? "Consulta los movimientos y accesos a credenciales del sistema." : "Consulta los movimientos realizados con tu cuenta."} />
     <form className="filters" onSubmit={(event) => {
@@ -87,6 +87,7 @@ export function History({ admin }: { admin: boolean }) {
       }
       setFilters(next); setPage(1);
     }}>
+      <label>Buscar por correo<input name="q" type="search" maxLength={254} placeholder="Correo de la cuenta" /></label>
       <label>Plataforma<select name="plataforma_id"><option value="">Todas</option>{stock.data?.items.map((item) => <option key={item.id} value={item.id}>{item.nombre}</option>)}</select></label>
       {admin && <label>Usuario<select name="usuario_id"><option value="">Todos</option>{users.data?.items.map((item) => <option key={item.id} value={item.id}>{item.nombre}</option>)}</select></label>}
       <label>Movimiento<select name="tipo"><option value="">Todos</option>{actions.map((item) => <option key={item} value={item}>{stateLabel(item)}</option>)}</select></label>
@@ -95,8 +96,9 @@ export function History({ admin }: { admin: boolean }) {
     {data.error ? <Failure error={data.error} retry={() => void data.refetch()} /> : !data.data ? <Pending /> : <>
       {data.data.items.length ? <div className="list">{data.data.items.map((item) => <article className="list-row" key={item.id}>
         <div><strong>{stateLabel(item.tipo_movimiento)} · {item.plataformas.nombre}</strong><p>{item.profiles.nombre} · {date(item.created_at)}</p>
-          <p className="break-all">{item.descripcion || `Cuenta: ${item.cuenta_id}`}</p></div>
-        <div>{item.estado_anterior && <span>{stateLabel(item.estado_anterior)} </span>}{item.estado_nuevo && <span>→ {stateLabel(item.estado_nuevo)}</span>}</div>
+          <p className="break-all">Cuenta: {item.cuenta_correo ?? "Correo no disponible"}</p>
+          {item.descripcion && <p className="break-all">{item.descripcion}</p>}</div>
+        <div>{(item.estado_anterior || item.estado_nuevo) && item.estado_anterior !== item.estado_nuevo && <>{item.estado_anterior && <span>{stateLabel(item.estado_anterior)} </span>}{item.estado_nuevo && <span>→ {stateLabel(item.estado_nuevo)}</span>}</>}</div>
       </article>)}</div> : <Empty />}
       <Pagination {...data.data} change={setPage} />
     </>}
