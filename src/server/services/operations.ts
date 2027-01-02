@@ -221,7 +221,27 @@ export async function operation(request: Request, path: string[], actor: Profile
       }));
     }
     case "POST entregas/:id/copiar": return reveal("entrega");
-    case "GET reportes": return list("reportes");
+    case "GET reportes": {
+      const states = ["ABIERTO", "EN_REVISION", "RESUELTO"] as const;
+      const p = paging.extend({ estado_reporte: z.enum(states).optional() }).parse(Object.fromEntries(url.searchParams));
+      const start = (p.page - 1) * p.limit;
+      let rows = db.from("reportes").select(columns.reportes, { count: "exact" })
+        .order("fecha_reporte", { ascending: false }).order("id").range(start, start + p.limit - 1);
+      if (p.estado_reporte) rows = rows.eq("estado", p.estado_reporte);
+      if (p.cuenta_id) rows = rows.eq("cuenta_id", p.cuenta_id);
+      if (actor.rol !== "ADMIN") rows = rows.eq("usuario_id", actor.id);
+      const [result, ...counts] = await Promise.all([rows, ...states.map((estado) => {
+        let count = db.from("reportes").select("id", { count: "exact", head: true }).eq("estado", estado);
+        if (p.cuenta_id) count = count.eq("cuenta_id", p.cuenta_id);
+        if (actor.rol !== "ADMIN") count = count.eq("usuario_id", actor.id);
+        return count;
+      })]);
+      return { items: checked(result), total: result.count ?? 0, page: p.page, limit: p.limit,
+        conteos: Object.fromEntries(states.map((estado, index) => {
+          if (counts[index].error) throw new HttpError(500, "No se pudieron consultar los estados de los reportes.");
+          return [estado, counts[index].count ?? 0];
+        })) };
+    }
     case "GET reportes/:id": {
       const item = await detail("reportes") as unknown as { cuenta_id: string | null; ciclo_revision_id: string | null };
       if (!item.cuenta_id) return { ...item, admite_cambio_correo: Boolean(item.ciclo_revision_id) };
@@ -235,8 +255,16 @@ export async function operation(request: Request, path: string[], actor: Profile
     }
     case "PATCH reportes/:id": {
       admin();
-      const item = z.object({ descripcion: note }).parse(await body());
+      const item = z.object({ descripcion: note, en_revision: z.boolean().optional() }).parse(await body());
+      if (item.en_revision !== undefined) return checked(await db.rpc("marcar_revision_reporte", {
+        p_actor: actor.id, p_reporte: rowId(), p_en_revision: item.en_revision,
+      }));
       return reportAction("REVISION", rowId(), undefined, item.descripcion);
+    }
+    case "POST reportes/:id/reenviar": {
+      admin();
+      const data = z.object({ resultado: z.enum(["REACTIVADA", "REASIGNADA"]) }).parse(await body());
+      return checked(await db.rpc("reenviar_reporte_revision", { p_actor: actor.id, p_reporte: rowId(), p_resultado: data.resultado }));
     }
     case "POST reportes/:id/resolver": admin(); return reportAction("RESOLVER", rowId());
     case "POST reportes/:id/reemplazar": admin(); return reportAction("REEMPLAZAR", rowId());
@@ -245,7 +273,7 @@ export async function operation(request: Request, path: string[], actor: Profile
       const target=checked(await db.from("reportes").select("perfil").eq("id",rowId()).single());
       if(target.perfil!==null) throw new HttpError(409,"Un reporte individual no puede cambiar las credenciales de toda la cuenta.");
       const data = account.pick({ correo: true, contrasena: true }).parse(await body());
-      return checked(await db.rpc("reemplazar_identidad_reportada", {
+      return checked(await db.rpc("reemplazar_datos_reporte", {
         p_actor: actor.id, p_reporte: rowId(), p_correo: data.correo, p_cifrada: credentials().encrypt(data.contrasena),
       }));
     }

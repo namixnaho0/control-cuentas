@@ -14,7 +14,9 @@ export type DeliveryWithAccounts = Delivery & {
   entrega_detalles: { cuentas: { correo: string } | null }[];
   entrega_perfiles: { numero: number; cuentas: { correo: string } | null }[];
 };
-export type Report = { id: string; cuenta_id: string | null; perfil:number|null; ciclo_revision_id: string | null; ciclo: { correo: string; proveedor: string | null; renovacion: boolean; cuenta_id: string | null; plataformas: { nombre: string } } | null; correo_reportado: string | null; admite_cambio_correo?: boolean; motivo: string; descripcion: string | null; estado: string; fecha_reporte: string; fecha_resolucion: string | null; cuenta_reemplazo_id: string | null };
+export type ReportState = "ABIERTO" | "EN_REVISION" | "RESUELTO";
+type ReportPlatform = Pick<Platform, "nombre" | "slug" | "icono">;
+export type Report = { id: string; folio: number; cuenta_id: string | null; perfil: number | null; ciclo_revision_id: string | null; ciclo: { correo: string; proveedor: string | null; renovacion: boolean; cuenta_id: string | null; plataformas: ReportPlatform } | null; cuenta: { correo: string; plataformas: ReportPlatform } | null; revisor_id: string | null; revisor: { nombre: string } | null; correo_reportado: string | null; admite_cambio_correo?: boolean; motivo: string; descripcion: string | null; estado: ReportState; fecha_reporte: string; fecha_resolucion: string | null; cuenta_reemplazo_id: string | null };
 export type Movement = { id: string; cuenta_id: string; tipo_movimiento: string; estado_anterior: string | null; estado_nuevo: string | null; descripcion: string | null; correo_anterior: string | null; correo_nuevo: string | null; created_at: string; plataformas: { nombre: string }; profiles: { nombre: string } };
 export type Secret = { correo: string; contrasena: string; plataforma: string; perfil?: number | null };
 type RankedMember = { id: string; nombre: string; rol: "ADMIN" | "OPERADOR"; total: number };
